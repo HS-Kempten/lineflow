@@ -206,6 +206,15 @@ class Overlay(VisuObject):
     def cycle_state(self) -> None:
         self.state = next(self._cycle)
 
+    def off(self):
+        while self.state != "off":
+            self.cycle_state()
+
+    def on(self):
+        while self.state != "on":
+            self.cycle_state()
+
+
 class InteractionWheel(Overlay):
 
     layer = 7
@@ -213,10 +222,39 @@ class InteractionWheel(Overlay):
     size = 100
     n_spokes = 0
 
-    def __init__(self, position):
+    def __init__(self, objects):
         super().__init__()
-        self.cycle_state()
-        self.position = position
+        self.objects = objects
+        self.off()
+        self.position = pygame.Vector2(0, 0)
+
+    def trigger_1(self, viewport):
+        self.position = mouse_position()
+        self.interaction = None
+        for obj in sorted(self.objects.values(), key=lambda obj: obj.layer, reverse=True):
+            if obj.is_hovered(viewport):
+                self.interaction = obj.interactions()
+                if self.interaction is not None:
+                    self.on()
+                    self.n_spokes = len(self.interaction[2])
+                    self.obj = obj
+                break
+
+    def trigger_2(self):
+        if self.interaction is None:
+            return
+        
+        self.off()
+        travel = self.position - mouse_position()
+        action = None
+        if travel.magnitude() >= 10 and travel.magnitude() <= 100:
+            categories = self.interaction[2]
+            frac_angle = 360/len(categories)
+            choice = int(travel.angle_to((-1, 0))/frac_angle)
+            action = {self.interaction[0]: {self.interaction[1]: choice}}
+            self.obj.action = action
+            self.obj.is_manual = True
+            self.obj = None
 
     def draw_number(self, viewport: Viewport, text: str, point: pygame.Vector2) -> None:
         font = pygame.font.SysFont(None, 24)
@@ -349,6 +387,8 @@ class VisuLineObject(VisuObject):
 
     def __init__(self, data: ConnectionData):
         self.name = data.name
+        self.is_manual = False
+        self.action = None
         self.update(data)
 
     def update(self, data: ConnectionData) -> None:
@@ -425,10 +465,10 @@ class VisuStation(VisuLineObject):
         label = font.render(text, False, "black")
         viewport.screen.blit(label, label.get_rect(center=self.rect(viewport).center))
 
-    def draw_outline(self, viewport: Viewport) -> None:
+    def draw_outline(self, viewport: Viewport, color="blue") -> None:
         pygame.draw.rect(
             viewport.screen,
-            "blue",
+            color,
             self.rect(viewport),
             width=int(max(1, viewport.px(self.width / 10))),
             border_radius=int(max(1, viewport.px(self.radius))),
@@ -450,6 +490,8 @@ class VisuStation(VisuLineObject):
             self.draw_label(viewport, f"W={self.worker_skill}")
         if self.marker_direction is not None:
             self.draw_marker(viewport, self.marker_direction)
+        if self.is_manual:
+            self.draw_outline(viewport, color="darkgreen")
         if self.is_hovered(viewport):
             self.draw_outline(viewport)
 
@@ -633,11 +675,10 @@ class VisuManager:
         self.viewport = viewport
         self.objects: dict[str, VisuLineObject] = {}  # shared with the minimap and the tooltip layer
         self.crosshair = Crosshair(viewport.window.center)
-        self.wheel = InteractionWheel(viewport.window.center)
+        self.wheel = InteractionWheel(self.objects)
         self.minimap = MiniMap(self.objects)
         self.tooltip = Tooltip(self.objects)
         self.is_initialized = False
-        self.actions = None
 
     def sync(self, payload) -> None:
         """Updates, creates and removes objects so that they match the records the line sent."""
@@ -670,8 +711,10 @@ class VisuManager:
             obj.draw(self.viewport)
 
     def send_actions(self) -> None:
-        if self.actions is not None:
-            self.connection.send(self.actions)
+        actions = {}
+        for action in [obj.action for obj in self.objects.values() if obj.is_manual]:
+            actions.update(action)
+        self.connection.send(actions)
 
     def check_user_input(self, dt: float) -> None:
 
@@ -685,37 +728,15 @@ class VisuManager:
                 if event.key == pygame.K_t:
                     self.tooltip.cycle_state()
                 if event.key == pygame.K_c:
-                    self.actions = None
+                    for obj in self.objects.values():
+                        obj.is_manual = False
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 3:
-                    self.interaction = None
-                    self.click_pos = pygame.Vector2(pygame.mouse.get_pos())
-                    self.wheel.position = self.click_pos
-                    for obj in sorted(self.objects.values(), key=lambda obj: obj.layer, reverse=True):
-                        if obj.is_hovered(self.viewport):
-                            self.interaction = obj.interactions()
-                            if self.interaction is not None:
-                                self.wheel.cycle_state()
-                                self.wheel.n_spokes = len(self.interaction[2])
-                            break
+                    self.wheel.trigger_1(self.viewport)
             elif event.type == pygame.MOUSEBUTTONUP:
                 if event.button == 3:
-                    self.action = None
-                    self.release_pos = pygame.Vector2(pygame.mouse.get_pos())
-                    travel = self.click_pos - self.release_pos
-                    if self.wheel.state == "on":
-                        self.wheel.cycle_state()
-                    self.wheel.n_spokes = 0
-                    if travel.magnitude() >= 10 and travel.magnitude() <= 100:
-                        if self.interaction is not None:
-                            categories = self.interaction[2]
-                            frac_angle = 360/len(categories)
-                            choice = int(travel.angle_to((-1, 0))/frac_angle)
-                            self.action = {self.interaction[0]: {self.interaction[1]: choice}}
-                    if self.actions is None and self.action is not None:
-                        self.actions = self.action
-                    elif self.action is not None:
-                        self.actions.update(self.action)
+                    self.wheel.trigger_2()
+
             elif event.type == pygame.MOUSEWHEEL:
                 view.zoom(1 + 5 * event.y * dt)
 
