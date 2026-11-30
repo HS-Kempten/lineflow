@@ -593,7 +593,7 @@ class VisuBuffer(VisuConnector):
     def update(self, data: ConnectionData) -> None:
         super().update(data)
         self.capacity = data.capacity
-        self.fill = round(float(data.fill), 2)
+        self.fill = round(float(data.state["fill"].to_str()), 2)
 
     def draw_slots(self, viewport: Viewport) -> None:
         step = (self.endpoint - self.position) / (self.capacity + 1)

@@ -135,12 +135,7 @@ class Buffer(Connector):
         return data
 
     def _add_visualization_states(self, data:ConnectionData) -> None:
-        # TODO: Add states to data
         data.state = self.state
-
-        # TODO: Remove these lines
-        for k in self.state.states:
-            data.__setattr__(k, self.state[k].to_str())
 
     def _sample_put_time(self):
         return self.put_time + self.random.exponential(scale=self.put_std)
