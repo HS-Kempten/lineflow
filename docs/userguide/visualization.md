@@ -1,6 +1,6 @@
 # Visualization
 
-<video src="https://tobias-windisch.de/data/vids/lineflow_demo.mov"
+<video src="../vids/lineflow_demo.mp4"
        autoplay
        playsinline
        loop

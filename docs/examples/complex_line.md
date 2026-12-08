@@ -1,6 +1,6 @@
 # Complex line
 
-<video src="https://tobias-windisch.de/data/vids/lineflow_complex_line.mov"
+<video src="../vids/lineflow_complex_line.mp4"
        autoplay
        playsinline
        loop

@@ -4,7 +4,7 @@ Welcome to the LineFlow documentation! LineFlow is an extensible, open-source
 Python framework for simulating production lines of arbitrary complexity and
 also offers the ability to train agents via reinforcement learning to control them.
 
-<video src="https://tobias-windisch.de/data/vids/lineflow_demo.mov"
+<video src="vids/lineflow_demo.mp4"
        autoplay
        playsinline
        loop

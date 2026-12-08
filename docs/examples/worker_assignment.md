@@ -1,6 +1,6 @@
 # Worker Assignment
 
-<video src="https://tobias-windisch.de/data/vids/lineflow_worker_assignment.mov"
+<video src="../vids/lineflow_worker_assignment.mp4"
        autoplay
        playsinline
        loop

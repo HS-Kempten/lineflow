@@ -2,7 +2,7 @@
 
 ## Without time jumps
 
-<video src="https://tobias-windisch.de/data/vids/lineflow_waitingtime.mov"
+<video src="../vids/lineflow_waitingtime.mp4"
        autoplay
        playsinline
        loop
@@ -71,7 +71,7 @@ For a detailed calculation and proof of the optimal waiting time, see *(Link to 
 ![Waiting time optimum](../imgs/waiting_time_optimum.png)
 ## With time jumps
 
-<video src="https://tobias-windisch.de/data/vids/lineflow_waitingtime.mov"
+<video src="../vids/lineflow_waitingtime.mp4"
        autoplay
        playsinline
        loop

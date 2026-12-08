@@ -1,7 +1,7 @@
 # Part Distribution
 
 
-<video src="https://tobias-windisch.de/data/vids/lineflow_partdistribution.mov"
+<video src="../vids/lineflow_partdistribution.mp4"
        autoplay
        playsinline
        loop
