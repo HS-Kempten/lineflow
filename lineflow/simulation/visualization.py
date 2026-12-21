@@ -258,19 +258,19 @@ class InteractionWheel(Overlay):
         self.off()
         travel = self.position - mouse_position()
         #action = None
-        action = {self.obj.name: {}}
+        action = {}
             #Struktur künftig {Objekt:{}}
         if travel.magnitude() >= 10 and travel.magnitude() <= 100:
             obj_interactions = self.obj.interactions()
             frac_angle = 360/len(obj_interactions[self.interaction].categories)
             choice = int(travel.angle_to((-1, 0))/frac_angle)
-            action[self.obj.name][self.interaction] = choice
+            action[self.interaction] = choice
             if not self.obj.action[self.obj.name]:
-                self.obj.action = action
-            elif self.obj.action[self.obj.name][self.interaction] == action[self.obj.name][self.interaction]:
+                self.obj.action[self.obj.name] = action
+            elif self.obj.action[self.obj.name][self.interaction] == action[self.interaction]:
                 del self.obj.action[self.obj.name][self.interaction]
             else:
-                self.obj.action.update(action)
+                self.obj.action[self.obj.name].update(action)
             self.interaction = None
             self.obj = None
 
