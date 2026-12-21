@@ -216,62 +216,119 @@ class Overlay(VisuObject):
 
 
 class InteractionWheel(Overlay):
-
+    """
+    Holding right_mouse_button on valid objects displays their actionable states in a wheel.
+    Hovering over a choice and releasing right_mouse_button sets the object as manual and the choice as the objects action.
+    """
     layer = 7
-    color = "blue"
+    color = "black"
     size = 100
-    n_spokes = 0
-
+    states = ("on", "off")
     def __init__(self, objects):
         super().__init__()
+        self.obj = None
         self.objects = objects
         self.off()
         self.position = pygame.Vector2(0, 0)
+        self.interaction = None
 
     def trigger_1(self, viewport):
-        self.position = mouse_position()
-        self.interaction = None
+        #zusätzliches kästchen um die speziefische interaktion zu sammeln (bei 2 oder mehr)
+        if self.obj is not None:
+            for n, state in enumerate(self.obj.interactions()):
+                if (mouse_position() - (viewport.to_screen(self.obj.position) + (100, -100*n))).magnitude() < 20:
+                    self.interaction = state
+                    self.position = mouse_position()
+                    self.on()
+                else:
+                    self.obj = None
+                return
+        self.obj = None
         for obj in sorted(self.objects.values(), key=lambda obj: obj.layer, reverse=True):
             if obj.is_hovered(viewport):
-                self.interaction = obj.interactions()
-                if self.interaction is not None:
-                    self.on()
-                    self.n_spokes = len(self.interaction[2])
+                if obj.interactions() is not None:
                     self.obj = obj
+                    self.position = mouse_position()
                 break
 
     def trigger_2(self):
-        if self.interaction is None:
+        if self.obj is None or self.interaction is None:
             return
         
         self.off()
         travel = self.position - mouse_position()
-        action = None
+        #action = None
+        action = {self.obj.name: {}}
+            #Struktur künftig {Objekt:{}}
         if travel.magnitude() >= 10 and travel.magnitude() <= 100:
-            categories = self.interaction[2]
-            frac_angle = 360/len(categories)
+            obj_interactions = self.obj.interactions()
+            frac_angle = 360/len(obj_interactions[self.interaction].categories)
             choice = int(travel.angle_to((-1, 0))/frac_angle)
-            action = {self.interaction[0]: {self.interaction[1]: choice}}
-            self.obj.action = action
+            action[self.obj.name][self.interaction] = choice
+            if self.obj.action is None:
+                self.obj.action = action
+            else:
+                self.obj.action.update(action)
             self.obj.is_manual = True
+            self.interaction = None
             self.obj = None
 
-    def draw_number(self, viewport: Viewport, text: str, point: pygame.Vector2) -> None:
+    def draw_label(self, viewport: Viewport, text: str, point: pygame.Vector2) -> None:
         font = pygame.font.SysFont(None, 24)
         label = font.render(text, True, "black")
         viewport.screen.blit(label, label.get_rect(center=point))
 
     def draw(self, viewport: Viewport) -> None:
+        #drawing 200 options is not reasonable, complex_line source can't be manipulated properly
+        #maybe hervorheben der aktuellen auswahl
+        if self.obj is None:
+            return
+        interactions = self.obj.interactions()
+        if interactions is not None:
+            #draw the objects actionable states
+            for n, state in enumerate(interactions):
+                pygame.draw.circle(viewport.screen, "orange", viewport.to_screen(self.obj.position) + (100, -100*n), 20)
+                self.draw_label(viewport, state, viewport.to_screen(self.obj.position) + (100, -100*n))
         if self.state == "on":
-            spoke_tips = [pygame.Vector2(self.size, 0).rotate(-360/self.n_spokes*n) for n in range(self.n_spokes)]
-            spoke_bases = [pygame.Vector2(self.size/3, 0).rotate(-360/self.n_spokes*n) for n in range(self.n_spokes)]
-            number_points = [pygame.Vector2(self.size/3*2, 0).rotate(-360/self.n_spokes*(n+0.5)) for n in range(self.n_spokes)]
+            #draw the wheel with choices
+            n_spokes = len(interactions[self.interaction].categories)
+            spoke_tips = [pygame.Vector2(self.size, 0).rotate(-360/n_spokes*n) for n in range(n_spokes)]
+            spoke_bases = [pygame.Vector2(self.size/3, 0).rotate(-360/n_spokes*n) for n in range(n_spokes)]
+            number_points = [pygame.Vector2(self.size/3*2, 0).rotate(-360/n_spokes*(n+0.5)) for n in range(n_spokes)]
             pygame.draw.circle(viewport.screen, "white", self.position, self.size, width=int(self.size/3*2))
             pygame.draw.circle(viewport.screen, self.color, self.position, self.size, width=3)
             pygame.draw.circle(viewport.screen, self.color, self.position, self.size/3, width=3)
-            for n in range(self.n_spokes):
+            for n in range(n_spokes):
                 pygame.draw.line(viewport.screen, self.color, self.position+spoke_bases[n], self.position+spoke_tips[n], width=3)
-                self.draw_number(viewport, str(n+1), self.position+number_points[n])
+                self.draw_label(viewport, str(n), self.position+number_points[n])
+
+class Slider(InteractionWheel):
+    size = 100
+    layer = 8
+    color = "orange"
+
+    def trigger_1(self, viewport):
+        self.position = mouse_position()
+        #self.on()
+
+    def trigger_2(self):
+        self.off()
+
+    def select(self):
+        travel = mouse_position() - self.position
+        slide = min(max(0, travel.x + 50), 100)
+        return slide
+
+    def draw(self, viewport):
+        if self.state == "on":
+            background = pygame.Rect(0, 0, self.size+21, 25)
+            background.center = self.position
+            button = pygame.Rect(0, 0, 11, 21)
+            button.center = (self.position.x - self.size/2 + self.select(), self.position.y)
+            pygame.draw.rect(viewport.screen, "white", background)
+            pygame.draw.rect(viewport.screen, "black", background, width=2)
+            pygame.draw.line(viewport.screen, "darkgray", self.position-(self.size/2, 0), self.position+(self.size/2, 0))
+            pygame.draw.rect(viewport.screen, self.color, button)
 
 
 class MiniMap(Overlay):
@@ -282,14 +339,19 @@ class MiniMap(Overlay):
     border = pygame.Vector2(2, 2)
     margin = pygame.Vector2(10, 10)
 
-    def __init__(self, objects: dict[str, VisuLineObject], scale: float = 0.3):
+    def __init__(self, objects: dict[str, VisuLineObject], scale: float = 0.2):
         super().__init__()
+        self.s_size = Window.size * scale + self.margin * 2
         self.objects = objects  # the manager's live dict
         self.scale = scale
         self.fit(LineBounds(0, 0, pygame.Vector2()))
 
     def fit(self, bounds: LineBounds) -> None:
         """Sizes the map so that the line fits in and places it in the top right corner."""
+        try:
+            self.scale = max(self.s_size.x/bounds.width, self.s_size.y/bounds.height)
+        except ZeroDivisionError:
+            pass
         self.size = pygame.Vector2(bounds.width, bounds.height) * self.scale + self.margin * 2
         self.offset = self.size / 2 - bounds.center * self.scale
         self.position = pygame.Vector2(Window.size.x - self.size.x - self.border.x, self.border.y)
@@ -409,13 +471,16 @@ class VisuLineObject(VisuObject):
     def draw_simple(self, minimap: MiniMap) -> None:
         raise NotImplementedError()
 
-    def interactions(self) -> dict | None:
+    def interactions(self) -> tuple | None:
         _interactions = None
         if not hasattr(self, "state"):
             return _interactions
+        actionables = {}
         for state_name in self.state.states:
             if self.state[state_name].is_actionable:
-                _interactions = (self.name, state_name, self.state[state_name].categories)
+                actionables[state_name] = self.state[state_name]
+        if actionables:
+            _interactions = actionables
         return _interactions
 
 
@@ -491,7 +556,7 @@ class VisuStation(VisuLineObject):
         if self.marker_direction is not None:
             self.draw_marker(viewport, self.marker_direction)
         if self.is_manual:
-            self.draw_outline(viewport, color="darkgreen")
+            self.draw_outline(viewport, color="orange")
         if self.is_hovered(viewport):
             self.draw_outline(viewport)
 
@@ -676,6 +741,7 @@ class VisuManager:
         self.objects: dict[str, VisuLineObject] = {}  # shared with the minimap and the tooltip layer
         self.crosshair = Crosshair(viewport.window.center)
         self.wheel = InteractionWheel(self.objects)
+        self.slider = Slider(self.objects)
         self.minimap = MiniMap(self.objects)
         self.tooltip = Tooltip(self.objects)
         self.is_initialized = False
@@ -702,7 +768,7 @@ class VisuManager:
     @property
     def drawables(self):
         """All objects of the scene, background first."""
-        objects = [*self.objects.values(), self.crosshair, self.minimap, self.tooltip, self.wheel]
+        objects = [*self.objects.values(), self.crosshair, self.minimap, self.tooltip, self.wheel, self.slider]
         return sorted(objects, key=lambda obj: obj.layer)
 
     def draw_scene(self) -> None:
@@ -733,10 +799,11 @@ class VisuManager:
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 3:
                     self.wheel.trigger_1(self.viewport)
+                    self.slider.trigger_1(self.viewport)
             elif event.type == pygame.MOUSEBUTTONUP:
                 if event.button == 3:
                     self.wheel.trigger_2()
-
+                    self.slider.trigger_2()
             elif event.type == pygame.MOUSEWHEEL:
                 view.zoom(1 + 5 * event.y * dt)
 
@@ -760,12 +827,6 @@ class VisuManager:
             view.offset.x -= pan
         if keys[pygame.K_h] and keys[pygame.K_LSHIFT]:
             self.connection.halt_event.set()
-
-        # TODO: Depending on which objects is hovered/clicked, geerate/use individual mapping and
-        # read user input
-        #return_of_visu_objct = {'Switch': {'index_buffer_out': 2}}
-        #self.connection.send(return_of_visu_objct )
-
 
 
 def run_visualization(connection: Communication) -> None:
