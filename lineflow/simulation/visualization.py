@@ -441,7 +441,7 @@ class VisuLineObject(VisuObject):
 
     @property
     def is_manual(self):
-        return self.action[self.name]
+        return bool(self.action[self.name])
 
     def update(self, data: ConnectionData) -> None:
         if hasattr(data, "state"):
