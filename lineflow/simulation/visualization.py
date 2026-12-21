@@ -265,11 +265,12 @@ class InteractionWheel(Overlay):
             frac_angle = 360/len(obj_interactions[self.interaction].categories)
             choice = int(travel.angle_to((-1, 0))/frac_angle)
             action[self.obj.name][self.interaction] = choice
-            if self.obj.action is None:
+            if not self.obj.action[self.obj.name]:
                 self.obj.action = action
+            elif self.obj.action[self.obj.name][self.interaction] == action[self.obj.name][self.interaction]:
+                del self.obj.action[self.obj.name][self.interaction]
             else:
                 self.obj.action.update(action)
-            self.obj.is_manual = True
             self.interaction = None
             self.obj = None
 
@@ -298,7 +299,10 @@ class InteractionWheel(Overlay):
             pygame.draw.circle(viewport.screen, "white", self.position, self.size, width=int(self.size/3*2))
             pygame.draw.circle(viewport.screen, self.color, self.position, self.size, width=3)
             pygame.draw.circle(viewport.screen, self.color, self.position, self.size/3, width=3)
+            active = int(self.obj.state[self.interaction].to_str())
             for n in range(n_spokes):
+                if n == active:
+                    pygame.draw.circle(viewport.screen, "orange", self.position+number_points[n], 15, width=3)
                 pygame.draw.line(viewport.screen, self.color, self.position+spoke_bases[n], self.position+spoke_tips[n], width=3)
                 self.draw_label(viewport, str(n), self.position+number_points[n])
 
@@ -449,9 +453,12 @@ class VisuLineObject(VisuObject):
 
     def __init__(self, data: ConnectionData):
         self.name = data.name
-        self.is_manual = False
-        self.action = None
+        self.action = {self.name: {}}
         self.update(data)
+
+    @property
+    def is_manual(self):
+        return self.action[self.name]
 
     def update(self, data: ConnectionData) -> None:
         if hasattr(data, "state"):
@@ -795,7 +802,7 @@ class VisuManager:
                     self.tooltip.cycle_state()
                 if event.key == pygame.K_c:
                     for obj in self.objects.values():
-                        obj.is_manual = False
+                        obj.action = {obj.name: {}}
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 3:
                     self.wheel.trigger_1(self.viewport)
