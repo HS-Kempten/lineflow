@@ -260,7 +260,11 @@ class InteractionWheel(Overlay):
         #action = None
         action = {}
             #Struktur künftig {Objekt:{}}
-        if travel.magnitude() >= 10 and travel.magnitude() <= 100:
+        if travel.magnitude() > 100:
+            del self.obj.action[self.obj.name][self.interaction]
+            self.interaction = None
+            self.obj = None
+        elif travel.magnitude() >= 10 and travel.magnitude() <= 100:
             obj_interactions = self.obj.interactions()
             frac_angle = 360/len(obj_interactions[self.interaction].categories)
             choice = int(travel.angle_to((-1, 0))/frac_angle)
@@ -281,7 +285,6 @@ class InteractionWheel(Overlay):
 
     def draw(self, viewport: Viewport) -> None:
         #drawing 200 options is not reasonable, complex_line source can't be manipulated properly
-        #maybe hervorheben der aktuellen auswahl
         if self.obj is None:
             return
         interactions = self.obj.interactions()
@@ -296,43 +299,23 @@ class InteractionWheel(Overlay):
             spoke_tips = [pygame.Vector2(self.size, 0).rotate(-360/n_spokes*n) for n in range(n_spokes)]
             spoke_bases = [pygame.Vector2(self.size/3, 0).rotate(-360/n_spokes*n) for n in range(n_spokes)]
             number_points = [pygame.Vector2(self.size/3*2, 0).rotate(-360/n_spokes*(n+0.5)) for n in range(n_spokes)]
+            for i, val in enumerate(self.obj.state[self.interaction].categories):
+                #only doing this because np.array doesn't have .index
+                if val == self.obj.state[self.interaction].to_str():
+                    active = {"index": i, "value": val}
             pygame.draw.circle(viewport.screen, "white", self.position, self.size, width=int(self.size/3*2))
             pygame.draw.circle(viewport.screen, self.color, self.position, self.size, width=3)
             pygame.draw.circle(viewport.screen, self.color, self.position, self.size/3, width=3)
-            active = int(self.obj.state[self.interaction].to_str())
+            if n_spokes > 20:
+                pygame.draw.line(viewport.screen, self.color, self.position+spoke_bases[0], self.position+spoke_tips[0], width=3)
+                pygame.draw.line(viewport.screen, "orange", self.position+spoke_bases[active["index"]].rotate(-360/n_spokes*0.5), self.position+spoke_tips[active["index"]].rotate(-360/n_spokes*0.5), width=2)
+                self.draw_label(viewport, str(active["value"]), self.position+number_points[int(n_spokes/2)])
+                return
             for n in range(n_spokes):
-                if n == active:
+                if n == active["index"]:
                     pygame.draw.circle(viewport.screen, "orange", self.position+number_points[n], 15, width=3)
                 pygame.draw.line(viewport.screen, self.color, self.position+spoke_bases[n], self.position+spoke_tips[n], width=3)
                 self.draw_label(viewport, str(n), self.position+number_points[n])
-
-class Slider(InteractionWheel):
-    size = 100
-    layer = 8
-    color = "orange"
-
-    def trigger_1(self, viewport):
-        self.position = mouse_position()
-        #self.on()
-
-    def trigger_2(self):
-        self.off()
-
-    def select(self):
-        travel = mouse_position() - self.position
-        slide = min(max(0, travel.x + 50), 100)
-        return slide
-
-    def draw(self, viewport):
-        if self.state == "on":
-            background = pygame.Rect(0, 0, self.size+21, 25)
-            background.center = self.position
-            button = pygame.Rect(0, 0, 11, 21)
-            button.center = (self.position.x - self.size/2 + self.select(), self.position.y)
-            pygame.draw.rect(viewport.screen, "white", background)
-            pygame.draw.rect(viewport.screen, "black", background, width=2)
-            pygame.draw.line(viewport.screen, "darkgray", self.position-(self.size/2, 0), self.position+(self.size/2, 0))
-            pygame.draw.rect(viewport.screen, self.color, button)
 
 
 class MiniMap(Overlay):
@@ -748,7 +731,6 @@ class VisuManager:
         self.objects: dict[str, VisuLineObject] = {}  # shared with the minimap and the tooltip layer
         self.crosshair = Crosshair(viewport.window.center)
         self.wheel = InteractionWheel(self.objects)
-        self.slider = Slider(self.objects)
         self.minimap = MiniMap(self.objects)
         self.tooltip = Tooltip(self.objects)
         self.is_initialized = False
@@ -775,7 +757,7 @@ class VisuManager:
     @property
     def drawables(self):
         """All objects of the scene, background first."""
-        objects = [*self.objects.values(), self.crosshair, self.minimap, self.tooltip, self.wheel, self.slider]
+        objects = [*self.objects.values(), self.crosshair, self.minimap, self.tooltip, self.wheel]
         return sorted(objects, key=lambda obj: obj.layer)
 
     def draw_scene(self) -> None:
@@ -806,11 +788,9 @@ class VisuManager:
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 3:
                     self.wheel.trigger_1(self.viewport)
-                    self.slider.trigger_1(self.viewport)
             elif event.type == pygame.MOUSEBUTTONUP:
                 if event.button == 3:
                     self.wheel.trigger_2()
-                    self.slider.trigger_2()
             elif event.type == pygame.MOUSEWHEEL:
                 view.zoom(1 + 5 * event.y * dt)
 
