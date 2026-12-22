@@ -3,6 +3,7 @@ from lineflow.examples.simple_line import SimpleLine #noqa
 from lineflow.examples.multi_process import MultiProcess #noqa
 from lineflow.examples.carrier_magazin import SimplestLineWithReturnForPartCarriers #noqa
 from lineflow.examples.multi_sink import MultiSink #noqa
+from lineflow.examples.multi_source_multi_sink import MultiSourceMultiSink #noqa
 from lineflow.examples.worker_assignment import WorkerAssignment #noqa
 from lineflow.examples.double_source import DoubleSource #noqa
 from lineflow.examples.waiting_time import WaitingTime #noqa
