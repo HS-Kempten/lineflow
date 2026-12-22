@@ -240,9 +240,9 @@ class InteractionWheel(Overlay):
                     self.interaction = state
                     self.position = mouse_position()
                     self.on()
-                else:
-                    self.obj = None
-                return
+                    return
+            self.obj = None
+            return
         self.obj = None
         for obj in sorted(self.objects.values(), key=lambda obj: obj.layer, reverse=True):
             if obj.is_hovered(viewport):
@@ -261,7 +261,7 @@ class InteractionWheel(Overlay):
         action = {}
             #Struktur künftig {Objekt:{}}
         if travel.magnitude() > 100:
-            del self.obj.action[self.obj.name][self.interaction]
+            self.obj.action[self.obj.name].pop(self.interaction, None)
             self.interaction = None
             self.obj = None
         elif travel.magnitude() >= 10 and travel.magnitude() <= 100:
@@ -269,12 +269,7 @@ class InteractionWheel(Overlay):
             frac_angle = 360/len(obj_interactions[self.interaction].categories)
             choice = int(travel.angle_to((-1, 0))/frac_angle)
             action[self.interaction] = choice
-            if not self.obj.action[self.obj.name]:
-                self.obj.action[self.obj.name] = action
-            elif self.obj.action[self.obj.name][self.interaction] == action[self.interaction]:
-                del self.obj.action[self.obj.name][self.interaction]
-            else:
-                self.obj.action[self.obj.name].update(action)
+            self.obj.action[self.obj.name].update(action)
             self.interaction = None
             self.obj = None
 
