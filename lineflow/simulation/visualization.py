@@ -222,6 +222,7 @@ class InteractionWheel(Overlay):
     """
     layer = 7
     color = "black"
+    hover_color = (255, 214, 153)  # light orange
     size = 100
     states = ("on", "off")
     def __init__(self, objects):
@@ -257,7 +258,6 @@ class InteractionWheel(Overlay):
         
         self.off()
         travel = self.position - mouse_position()
-        #action = None
         action = {}
             #Struktur künftig {Objekt:{}}
         if travel.magnitude() > 100:
@@ -265,13 +265,28 @@ class InteractionWheel(Overlay):
             self.interaction = None
             self.obj = None
         elif travel.magnitude() >= 10 and travel.magnitude() <= 100:
-            obj_interactions = self.obj.interactions()
-            frac_angle = 360/len(obj_interactions[self.interaction].categories)
-            choice = int(travel.angle_to((-1, 0))/frac_angle)
-            action[self.interaction] = choice
+            action[self.interaction] = self.hovered_choice()
             self.obj.action[self.obj.name].update(action)
             self.interaction = None
             self.obj = None
+
+    def hovered_choice(self) -> int | None:
+        """Choice whose field the mouse selects, None if it is too close to the centre or outside the wheel."""
+        travel = self.position - mouse_position()
+        if not 10 <= travel.magnitude() <= 100:
+            return None
+        frac_angle = 360/len(self.obj.interactions()[self.interaction].categories)
+        return int(travel.angle_to((-1, 0))/frac_angle)
+
+    def draw_field(self, viewport: Viewport, n: int, n_spokes: int, color) -> None:
+        """Fills the field of choice `n`, the ring segment between spoke `n` and the next one."""
+        frac_angle = 360/n_spokes
+        steps = max(2, int(frac_angle/5))  # a corner every 5 degrees keeps the arcs round
+        angles = [-frac_angle*(n + step/steps) for step in range(steps + 1)]
+        outer = [self.position + pygame.Vector2(self.size, 0).rotate(angle) for angle in angles]
+        inner = [self.position + pygame.Vector2(self.size/3, 0).rotate(angle) for angle in reversed(angles)]
+        # pygame truncates floats, which shifts narrow fields off their place
+        pygame.draw.polygon(viewport.screen, color, [(round(point.x), round(point.y)) for point in outer + inner])
 
     def draw_label(self, viewport: Viewport, text: str, point: pygame.Vector2) -> None:
         font = pygame.font.SysFont(None, 24)
@@ -299,6 +314,9 @@ class InteractionWheel(Overlay):
                 if val == self.obj.state[self.interaction].to_str():
                     active = {"index": i, "value": val}
             pygame.draw.circle(viewport.screen, "white", self.position, self.size, width=int(self.size/3*2))
+            hovered = self.hovered_choice()
+            if hovered is not None:
+                self.draw_field(viewport, hovered, n_spokes, self.hover_color)
             pygame.draw.circle(viewport.screen, self.color, self.position, self.size, width=3)
             pygame.draw.circle(viewport.screen, self.color, self.position, self.size/3, width=3)
             if n_spokes > 20:
