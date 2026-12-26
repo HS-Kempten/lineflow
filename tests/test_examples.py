@@ -116,3 +116,35 @@ class TestExamples(unittest.TestCase):
         )
 
         line.run(simulation_end=4000, agent=agent)
+
+    def test_complex_line_stops_by_default(self):
+        # Assemblies wait for components that the switch cannot deliver, as it is blocked by
+        # the full buffers of assemblies that wait for a carrier
+        line = ComplexLine(n_workers=15, n_assemblies=5, alternate=True)
+        self.assertFalse(line['A0'].scrap_expired_components)
+
+        line.run(simulation_end=2000)
+        self.assertEqual(line.get_n_parts_produced(), 0)
+
+        df = line.get_observations()
+        cols = [c for c in df.columns if c.startswith('Buffer_Switch') or c.endswith('n_scrap_parts')]
+        self.assertTrue((df[df['T_end'] > 1000][cols].nunique() == 1).all())
+
+    def test_complex_line_with_scrapping_of_expired_components(self):
+        line = ComplexLine(
+            n_workers=15,
+            n_assemblies=5,
+            alternate=True,
+            scrap_expired_components=True,
+        )
+        self.assertTrue(line['A0'].scrap_expired_components)
+
+        line.run(simulation_end=2000)
+        self.assertGreater(line.get_n_parts_produced(), 50)
+
+        # Line is still producing at the end
+        df = line.get_observations()
+        self.assertGreater(
+            df['EOL_n_parts_produced'].iloc[-1],
+            df[df['T_end'] <= 1500]['EOL_n_parts_produced'].iloc[-1],
+        )

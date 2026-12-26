@@ -7,7 +7,7 @@ arbitrary discrete part assembly lines and provides an `gymnasium` environment t
 optimize them with reinforcement learning. The documentation can be
 found [here](https://hs-kempten.github.io/lineflow/).
 
-![til](docs/imgs/lineflow.gif)
+![Nine production lines simulated and visualized with LineFlow](docs/imgs/lineflow.gif)
 # Install
 
 Install with
@@ -74,7 +74,6 @@ Serve the docs with
 ```bash
 mkdocs serve
 ```
-
 
 # Paper
 

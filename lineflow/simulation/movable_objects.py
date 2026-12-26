@@ -130,6 +130,17 @@ class Part(MovableObject):
         else:
             return True
 
+    def get_remaining_time_for_assembly(self, station_name):
+        """
+        Time left until the `assembly_condition` of the part at the given station expires. Is
+        infinite if the part has no such condition.
+        """
+        if "assembly_condition" in self.specs.get(station_name, {}):
+            assembly_condition = self.specs[station_name]["assembly_condition"]
+            return self["creation_time"] + assembly_condition - self.env.now
+        else:
+            return np.inf
+
     def create(self, position):
         if not isinstance(position, pygame.Vector2):
             raise ValueError('Expect pygame vector as position')

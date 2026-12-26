@@ -152,6 +152,19 @@ def make_agent(
 class ComplexLine(Line):
     '''
     Assembly line with a configurable number of assembly stations served by a component source
+
+    Args:
+        n_workers (int): Number of workers in the pool shared by the assemblies
+        n_assemblies (int): Number of sequential assembly stations
+        n_carriers (int): Number of carriers circulating through the assemblies
+        alternate (bool): If `True`, the switch serves the assemblies in turn, otherwise its
+            output is an action
+        assembly_condition (float): Time after which a component cannot be assembled anymore
+        scrap_expired_components (bool): If `False`, an assembly checks its components not
+            before a carrier arrived. The line then stops for good if an assembly waits for a
+            component while the switch is blocked by the full buffer of an assembly that has no
+            carrier. If `True`, assemblies scrap components as soon as their assembly condition
+            expires, also without a carrier, which frees the buffers again.
     '''
     def __init__(
             self,
@@ -160,6 +173,7 @@ class ComplexLine(Line):
             n_carriers=20,
             alternate=True,
             assembly_condition=30,
+            scrap_expired_components=False,
             *args,
             **kwargs
     ):
@@ -168,6 +182,7 @@ class ComplexLine(Line):
         self.n_assemblies = n_assemblies
         self.n_workers = n_workers
         self.assembly_condition = assembly_condition
+        self.scrap_expired_components = scrap_expired_components
 
         super().__init__(*args, **kwargs)
 
@@ -225,6 +240,7 @@ class ComplexLine(Line):
                 processing_time=16+4*i,
                 worker_pool=pool,
                 NOK_part_error_time=2,
+                scrap_expired_components=self.scrap_expired_components,
             )
 
             a.connect_to_component_input(switch, capacity=4, transition_time=4)

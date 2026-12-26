@@ -326,6 +326,12 @@ class Assembly(Station):
         buffer_return (lineflow.simulation.connectors.Buffer): The buffer to
             put the old component carriers on
         processing_std (float): The standard deviation of the processing time
+        NOK_part_error_time (float): Time the station needs to scrap a component
+        scrap_expired_components (bool): If `False`, components are not pulled and checked
+            before a carrier arrived from `buffer_in`. Thus, components stay in their buffer as
+            long as no carrier arrives, even if their assembly condition expired. If `True`,
+            components are pulled while the station still waits for a carrier and are scrapped
+            as soon as their assembly condition expires, so that the next component is pulled.
     """
     def __init__(
         self,
@@ -339,6 +345,7 @@ class Assembly(Station):
         processing_std=None,
         NOK_part_error_time=2,
         worker_pool=None,
+        scrap_expired_components=False,
     ):
 
         super().__init__(
@@ -349,6 +356,7 @@ class Assembly(Station):
             worker_pool=worker_pool,
         )
         self.NOK_part_error_time = NOK_part_error_time
+        self.scrap_expired_components = scrap_expired_components
 
         if buffer_in is not None:
             self._connect_to_input(buffer_in)
@@ -415,7 +423,83 @@ class Assembly(Station):
                 return True
         return False
 
+    def _scrap(self, carrier_component):
+        """
+        Scraps the components on the carrier and sends the carrier back if a return buffer exists.
+        """
+        yield self.env.process(self.set_to_error())
+        yield self.env.timeout(self.NOK_part_error_time)
+        self.state['n_scrap_parts'].increment()
+
+        # send carrier back
+        if hasattr(self, 'buffer_return'):
+            carrier_component.parts.clear()
+            yield self.env.process(self.buffer_return(carrier_component))
+        yield self.env.process(self.set_to_waiting())
+
+    def _wait_for_carrier(self, carrier_component, carrier_arrived):
+        """
+        Keeps the valid components on the carrier at the station until the event `carrier_arrived`
+        is triggered. Returns `False` if an assembly condition expires before.
+        """
+        remaining_time = min(
+            [c.get_remaining_time_for_assembly(self.name) for c in carrier_component],
+            default=np.inf,
+        )
+
+        if np.isinf(remaining_time):
+            # Components never expire
+            yield carrier_arrived
+            return True
+
+        # No cyclic check needed: the time at which the condition expires is known in advance
+        expired = self.env.timeout(max(remaining_time, 0))
+        yield carrier_arrived | expired
+        return not expired.processed
+
+    def _get_valid_component(self, buffer_component, carrier_arrived=None):
+        """
+        Pulls carriers from the component buffer until one is received whose components are all
+        valid for assembly and returns it. Carriers with invalid components are scrapped.
+
+        If the event `carrier_arrived` is given, the components are pulled although no carrier
+        from `buffer_in` is at the station yet. Then, valid components wait for that event and are
+        scrapped if their assembly condition expires in the meantime.
+        """
+        while True:
+            # Wait to get component
+            carrier_component = yield self.env.process(buffer_component())
+            self.state['carrier_component'].update(carrier_component.name)
+
+            # Check component
+            is_valid = not self._has_invalid_components_on_carrier(carrier_component)
+
+            if is_valid and carrier_arrived is not None:
+                is_valid = yield from self._wait_for_carrier(carrier_component, carrier_arrived)
+
+            if is_valid:
+                # All components are valid, proceed with assembly
+                return carrier_component
+
+            yield from self._scrap(carrier_component)
+
+    def _prepare_components(self):
+        """
+        Starts to pull a valid component from each component buffer without a carrier being at the
+        station. Returns the event that has to be triggered once the carrier arrived, and the
+        processes that then return the component carriers.
+        """
+        carrier_arrived = self.env.event()
+        components = [
+            self.env.process(self._get_valid_component(buffer_component, carrier_arrived))
+            for buffer_component in self.buffer_component
+        ]
+        return carrier_arrived, components
+
     def run(self):
+
+        if self.scrap_expired_components:
+            carrier_arrived, components = self._prepare_components()
 
         while True:
             if self.is_on():
@@ -428,33 +512,16 @@ class Assembly(Station):
                 # Update current_carrier and count parts of carrier
                 self.state['carrier'].update(carrier.name)
 
-
-                carrier_components = []
-                for buffer_component in self.buffer_component:
-                    # Run until carrier with components each having a valid assembly condition is
-                    # received
-                    while True:
-                        # Wait to get component
-                        carrier_component = yield self.env.process(buffer_component())
-                        self.state['carrier_component'].update(carrier_component.name)
-
-                        # Check component
-                        if self._has_invalid_components_on_carrier(carrier_component):
-                            yield self.env.process(self.set_to_error())
-                            yield self.env.timeout(self.NOK_part_error_time)
-                            self.state['n_scrap_parts'].increment()
-
-                            # send carrier back
-                            if hasattr(self, 'buffer_return'):
-                                carrier_component.parts.clear()
-                                yield self.env.process(self.buffer_return(carrier_component))
-                            yield self.env.process(self.set_to_waiting())
-                            continue
-
-                        else:
-                            # All components are valid, proceed with assembly
-                            carrier_components.append(carrier_component)
-                            break
+                if self.scrap_expired_components:
+                    # Take the components that were prepared while waiting for the carrier
+                    carrier_arrived.succeed()
+                    yield self.env.all_of(components)
+                    carrier_components = [component.value for component in components]
+                else:
+                    carrier_components = []
+                    for buffer_component in self.buffer_component:
+                        carrier_component = yield from self._get_valid_component(buffer_component)
+                        carrier_components.append(carrier_component)
 
                 # Process components
                 yield self.env.process(self.set_to_work())
@@ -473,6 +540,12 @@ class Assembly(Station):
                     for component in carrier_component:
                         carrier.assemble(component)
 
+                if self.scrap_expired_components:
+                    # Prepare the components for the next carrier. This has to start before the
+                    # carrier is placed on buffer_out, as the station may be blocked there
+                    self.state['carrier_component'].update(None)
+                    carrier_arrived, components = self._prepare_components()
+
                 # Release workers
                 self.release_workers()
 
@@ -481,11 +554,13 @@ class Assembly(Station):
                 yield self.env.process(self.buffer_out(carrier))
                 self.state['carrier'].update(None)
 
-                # send component carrier back
+                # send component carrier back, its parts are on the carrier now
                 if hasattr(self, 'buffer_return'):
+                    carrier_component.parts.clear()
                     yield self.env.process(self.buffer_return(carrier_component))
 
-                self.state['carrier_component'].update(None)
+                if not self.scrap_expired_components:
+                    self.state['carrier_component'].update(None)
 
             else:
                 yield self.turn_off()
@@ -706,8 +781,6 @@ class SequentialProcess(Process):
                 yield self.env.process(self.set_to_waiting())
                 carrier = yield self.env.process(self.buffer_in())
                 self.state['carrier'].update(carrier.name)
-
-                yield self.env.timeout(2)
 
                 total_processing_time = 0
 
