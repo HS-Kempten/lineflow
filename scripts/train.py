@@ -47,7 +47,7 @@ def _make_line(name, n_cells, info, simulation_step_size=1, curriculum=False):
             info=info,
         )
 
-    if name == 'complex_line':
+    if name in ['complex_line', 'complex_line_scrap']:
         return ComplexLine(
             alternate=False,
             n_assemblies=n_cells,
@@ -55,6 +55,8 @@ def _make_line(name, n_cells, info, simulation_step_size=1, curriculum=False):
             scrap_factor=0 if curriculum else 1/n_cells,
             step_size=1,
             info=info,
+            # The original scenario keeps expired components until a carrier arrives
+            scrap_expired_components=name == 'complex_line_scrap',
             )
 
     if name == 'waiting_time':
@@ -114,7 +116,7 @@ def train(config):
     )
     log_path = os.path.join(config['log_dir'], run.id)
 
-    if config['env'] == 'complex_line' and config['curriculum']:
+    if config['env'] in ['complex_line', 'complex_line_scrap'] and config['curriculum']:
         curriculum_callback = CurriculumLearningCallback(
             # Task marked as resolved if rewards is above 100
             threshold=100, 

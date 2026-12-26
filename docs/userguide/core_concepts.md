@@ -254,3 +254,9 @@ has two parts, `Part1` and `Part2`, each with their own specifications. For inst
 consues an additional processing time of 5 time stepts at station `P1` and needs to be assembled at
 station `A1` within `10` time steps from its creation. Similarly, `Part2` has a processing time of 1
 at `P1`, 3 at `P2`, and an assembly condition of 8 at `A1`.
+
+A part whose assembly condition expired is scrapped by the
+[`Assembly`][lineflow.simulation.stations.Assembly]. By default, this happens once a carrier
+arrived at the station on which the part should be assembled. With
+`scrap_expired_components=True`, the assembly pulls the part while it still waits for that
+carrier and scraps it as soon as its condition expires.

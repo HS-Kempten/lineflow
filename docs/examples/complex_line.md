@@ -41,3 +41,32 @@ scrap factor over the course of the training.
 In comparison, our self implemented heuristic reached a score of 254. It uses a fixed
 worker allocation. The parts are distributed with a prioritization of the most
 empty and later buffers. The workers are distributed equally.
+
+## Scrapping expired components
+
+By default, an assembly checks its components not before a carrier arrived. Components in front of
+an assembly without a carrier hence stay in their buffer, even if their assembly condition expired
+long ago. This can stop the line for good: if an assembly waits for a component while the switch
+points to the full buffer of an assembly that waits for a carrier, nothing in the line changes
+anymore. A policy that only reacts on the state of the line never leaves this situation, and
+with `alternate=True` the switch cannot skip the full buffer at all.
+
+As an alternative, assemblies can scrap components as soon as their assembly condition expires,
+whether a carrier is there or not:
+
+```python
+from lineflow.examples import ComplexLine
+
+line = ComplexLine(
+    n_workers=15,
+    n_assemblies=5,
+    scrap_expired_components=True,
+)
+```
+
+In this variant, an assembly pulls its next component while it still waits for a carrier. If the
+condition of the component expires before the carrier arrives, the component is scrapped and the
+next one is pulled. Full buffers empty again and wrongly distributed components show up as scrap
+in the reward instead of stopping the line. As this changes the dynamics of the line, rewards are
+not comparable to the ones of the default scenario reported above. In `scripts/train.py`, the
+variant is available as `--env=complex_line_scrap`.
