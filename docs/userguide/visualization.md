@@ -78,5 +78,9 @@ This will:
 
 ## Zooming and Panning
 
-Using `+` and `-` keys, you can zoom in and out of the visualization. Moreover, using the arrow
-keys, you can pan around the visualization area to explore different parts of the line.
+Using the mouse wheel or the `q` and `e` keys, you can zoom in and out of the visualization.
+Moreover, using `w`, `a`, `s`, `d` or the arrow keys, or by dragging with the left mouse button,
+you can pan around the visualization area to explore different parts of the line.
+
+As in the video above, `t` switches between the tooltips of the object under the mouse, of all
+objects, and none, `m` shows a minimap, and `F1` hides the box listing all controls.
