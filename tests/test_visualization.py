@@ -34,7 +34,7 @@ from lineflow.examples import (
     SimplestLineWithReturnForPartCarriers,
 )
 from lineflow.examples.multi_process import make_greedy_policy
-from lineflow.simulation import LineSimulation
+from lineflow.simulation import Line, LineSimulation, Process, Sink, Source, WorkerPool
 from lineflow.simulation import line as line_module
 from lineflow.simulation import visualization as visu
 from lineflow.simulation.connectors import Connector
@@ -452,6 +452,61 @@ class TestHeadlessRendering(unittest.TestCase):
         self.assertEqual(unchanged["all"], (False, False), "every object gets a tooltip")
 
 
+class LineWithWorkers(Line):
+    """Two processes share a pool of three workers; W0 is twice as skilled at P0."""
+
+    def build(self):
+        pool = WorkerPool(name="Pool", n_workers=3, skill_levels={"W0": {"P0": 2.0}})
+        source = Source("Source", unlimited_carriers=True, position=(100, 100))
+        p0 = Process("P0", worker_pool=pool, position=(250, 100))
+        p1 = Process("P1", worker_pool=pool, position=(400, 100))
+        sink = Sink("Sink", position=(550, 100))
+        source.connect_to_output(p0)
+        p0.connect_to_output(p1)
+        p1.connect_to_output(sink)
+
+
+class TestWorkers(unittest.TestCase):
+    """Stations with a worker pool show the summed skill of their workers as ``W=``."""
+
+    def setUp(self):
+        pygame.init()
+        self.addCleanup(pygame.quit)
+        self.scene = HeadlessScene(LineWithWorkers())
+        self.scene.advance(5)
+        self.scene.render()
+
+    def skills(self):
+        return {name: getattr(data, "worker_skill", None) for name, data in self.by_name().items()}
+
+    def by_name(self):
+        return {data.name: data for data in self.scene.stations()}
+
+    def label_pixels(self, name):
+        """Number of black pixels inside the station, where the label is drawn."""
+        rect = self.scene.rect(self.by_name()[name].position, 30, 30)
+        return count_pixels(self.scene.render().subsurface(rect), "black")
+
+    def test_summed_skill_of_the_assigned_workers_is_sent(self):
+        # The pool starts with W0 and W2 at P0 and W1 at P1
+        self.assertEqual(self.skills(), {"Source": None, "P0": 3.0, "P1": 1.0, "Sink": None})
+        for name, skill in self.skills().items():
+            self.assertEqual(self.scene.manager.objects[name].worker_skill, skill)
+
+    def test_skill_follows_the_workers(self):
+        self.scene.line.apply({"Pool": {"W0": 1}})  # the skilled worker moves to P1, where its skill is 1
+        self.scene.advance(40)
+        self.scene.render()
+        self.assertEqual(self.skills(), {"Source": None, "P0": 1.0, "P1": 2.0, "Sink": None})
+
+    def test_only_stations_with_workers_are_labeled(self):
+        self.assertGreater(self.label_pixels("P0"), 0)
+        self.assertGreater(self.label_pixels("P1"), 0)
+
+        self.scene.manager.objects["P0"].worker_skill = None
+        self.assertEqual(self.label_pixels("P0"), 0)
+
+
 class TestInteractionWheel(unittest.TestCase):
     """
     Manual actions are set with the right mouse button: a click selects an
@@ -497,7 +552,7 @@ class TestInteractionWheel(unittest.TestCase):
         self.release(position)
 
     def choose(self, position, n, travel):
-        """Selects the object, opens the wheel of its n-th state and releases the mouse ``travel`` away from the centre."""
+        """Selects the object, opens the wheel of its n-th state and releases ``travel`` away from the centre."""
         self.click(position)
         self.press(self.button(position, n))
         self.release(self.button(position, n) + pygame.Vector2(travel))

@@ -591,11 +591,13 @@ class VisuStation(VisuLineObject):
 
     def update(self, data: ConnectionData) -> None:
         super().update(data)
-        self.mode = self.state["mode"].to_str()
-        self.on = self.state["on"].to_str()
-        self.worker_skill = getattr(self.state, "n_workers", None)
-        if "processing_time" in self.state.names:
-            self.processing_times.append(round(float(self.state["processing_time"].value), 1))
+        state = data.state
+        self.mode = state["mode"].to_str()
+        self.on = state["on"].to_str()
+        # Summed skill of the workers at the station, None for stations without a worker pool
+        self.worker_skill = getattr(data, "worker_skill", None)
+        if "processing_time" in state.names:
+            self.processing_times.append(round(float(state["processing_time"].value), 1))
         del self.processing_times[:-self.history_length]
 
     @property
@@ -639,7 +641,7 @@ class VisuStation(VisuLineObject):
         self.draw_block(viewport)
         self.draw_name(viewport)
         if self.worker_skill is not None:
-            self.draw_label(viewport, f"W={self.worker_skill}")
+            self.draw_label(viewport, f"W={self.worker_skill:g}")
         if self.marker_direction is not None:
             self.draw_marker(viewport, self.marker_direction)
         if self.is_manual:
@@ -745,7 +747,7 @@ class VisuBuffer(VisuConnector):
     def update(self, data: ConnectionData) -> None:
         super().update(data)
         self.capacity = data.capacity
-        self.fill = round(float(self.state["fill"].value), 2)
+        self.fill = round(float(data.state["fill"].value), 2)
 
     def draw_slots(self, viewport: Viewport) -> None:
         step = (self.endpoint - self.position) / (self.capacity + 1)

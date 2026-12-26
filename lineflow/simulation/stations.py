@@ -185,7 +185,9 @@ class Station(StationaryObject):
 
     def _add_visualization_info(self, data:ConnectionData) -> None:
         if not self.is_automatic:
-            data.worker_skill = str(self.worker_skill)
+            # Summed skill of the workers the pool currently assigns to this station
+            workers = self.worker_pool.get_worker(self.name).values()
+            data.worker_skill = float(sum(worker.get_skill_level(self.name) for worker in workers))
 
     def _is_nok_part(self, component):
         return self.random.choice(
