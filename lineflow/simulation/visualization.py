@@ -6,13 +6,14 @@ The line runs in the main process and sends, after every step, a list of
 `Communication` channel to a second process running `run_visualization`.
 Over there a `VisuManager` keeps one `VisuLineObject` per record and draws
 them onto the window, with the `Overlay`s (crosshair, minimap, tooltips,
-interaction wheel) on top. All coordinate conversions go through the
+interaction wheel, help box) on top. All coordinate conversions go through the
 `Viewport`. The actions the user sets by hand in the interaction wheel
 travel back to the line through the same channel.
 
 To show a new kind of line object, subclass `VisuLineObject` and register
 the class in `VisuManager.object_mapping`. To add an overlay, subclass
-`Overlay` and add an instance to `VisuManager.overlays`.
+`Overlay`, add an instance to `VisuManager.overlays` and list its keys in
+`controls`, which puts them into the help box.
 """
 from __future__ import annotations
 
@@ -109,6 +110,12 @@ def draw_text(surface: pygame.Surface, text, size: float, color="black", antiali
     surface.blit(image, image.get_rect(**anchor))
 
 
+def draw_box(surface: pygame.Surface, rect: pygame.Rect, border_color="black") -> None:
+    """Draws a white box with rounded corners, the background of tooltips and of the help."""
+    pygame.draw.rect(surface, "white", rect, border_radius=8)
+    pygame.draw.rect(surface, border_color, rect, width=1, border_radius=8)
+
+
 class Window:
     size = pygame.Vector2(1280, 720)
     center = size / 2
@@ -203,6 +210,8 @@ class Overlay(VisuObject):
     passes every input event to every overlay.
     """
 
+    controls: tuple[tuple[str, str], ...] = ()  # (input, what it does) pairs, listed in the help box
+
     def handle_event(self, event: pygame.event.Event, viewport: Viewport) -> None:
         pass
 
@@ -256,6 +265,7 @@ class InteractionWheel(Overlay):
 
     layer = 7
     clear_key = pygame.K_c
+    controls = (("right click", "set action"), ("c", "clear actions"))
     color = "black"
     accent_color = "orange"  # buttons, and the current value of the state in the wheel
     hover_color = (255, 214, 153)  # light orange
@@ -425,6 +435,7 @@ class MiniMap(ToggleOverlay):
 
     layer = 4
     toggle_key = pygame.K_m
+    controls = (("m", "minimap"),)
     states = ("off", "on")
     color = "red"
     border = pygame.Vector2(2, 2)
@@ -484,27 +495,23 @@ class Tooltip(ToggleOverlay):
 
     layer = 5
     toggle_key = pygame.K_t
+    controls = (("t", "tooltips"),)
     states = ("hovered", "all", "off")
 
     def __init__(self, objects: dict[str, VisuLineObject]):
         super().__init__()
         self.objects = objects  # the manager's live dict
 
-    @staticmethod
-    def draw_box(surface, rect: pygame.Rect, border_color="black") -> None:
-        pygame.draw.rect(surface, "white", rect, border_radius=8)
-        pygame.draw.rect(surface, border_color, rect, width=1, border_radius=8)
-
     def draw_number(self, surface, number, pos, text_color="black") -> None:
         text = text_image(number, 20, text_color)
         rect = text.get_rect(left=pos.x - 30, top=pos.y - 20)
-        self.draw_box(surface, rect.inflate(4, 4))
+        draw_box(surface, rect.inflate(4, 4))
         surface.blit(text, rect)
 
     def draw_history(self, surface, values, pos, color="blue") -> None:
         """Plots the values, min-max normalised, as a small dot graph."""
         frame = pygame.Rect(pos.x + 10, pos.y - 10, 100, 50)
-        self.draw_box(surface, frame.inflate(8, 8))
+        draw_box(surface, frame.inflate(8, 8))
         high, low = max(values) * 1.05, min(values) * 0.95
         for i, value in enumerate(values):
             factor = 1 if high == 0 else 1 - (value - low) / (high - low)
@@ -528,6 +535,51 @@ class Tooltip(ToggleOverlay):
             elif obj.is_hovered(viewport):
                 self.draw_info(viewport.screen, info, mouse_position(), "black", "blue")
                 return
+
+
+class HelpBox(ToggleOverlay):
+    """Lists the controls of the view and of the overlays in the top left corner."""
+
+    layer = 6
+    toggle_key = pygame.K_F1
+    controls = (("F1", "help"),)
+    position = pygame.Vector2(10, 10)
+    padding = 8
+    column_gap = 12
+    font_size = 18
+
+    def __init__(self, view_controls, overlays: list[Overlay]):
+        super().__init__()
+        self.view_controls = view_controls
+        self.overlays = overlays  # the manager's live list
+        self.rows: list[tuple[pygame.Surface, pygame.Surface]] | None = None  # rendered with the first frame
+
+    @property
+    def listed_controls(self) -> list[tuple[str, str]]:
+        return [*self.view_controls, *(control for overlay in self.overlays for control in overlay.controls)]
+
+    def render_rows(self) -> list[tuple[pygame.Surface, pygame.Surface]]:
+        """An image of the input and one of what it does, per control."""
+        return [
+            (text_image(keys, self.font_size), text_image(effect, self.font_size, "dimgray"))
+            for keys, effect in self.listed_controls
+        ]
+
+    def draw(self, viewport: Viewport) -> None:
+        if self.state == "off":
+            return
+        if self.rows is None:
+            self.rows = self.render_rows()
+        row_height = max(keys.get_height() for keys, _ in self.rows)
+        keys_width = max(keys.get_width() for keys, _ in self.rows)
+        effects_width = max(effect.get_width() for _, effect in self.rows)
+        size = pygame.Vector2(keys_width + self.column_gap + effects_width, row_height * len(self.rows))
+        padding = pygame.Vector2(self.padding, self.padding)
+        draw_box(viewport.screen, pygame.Rect(self.position, size + 2 * padding))
+        for n, (keys, effect) in enumerate(self.rows):
+            top_left = self.position + padding + (0, n * row_height)
+            viewport.screen.blit(keys, top_left)
+            viewport.screen.blit(effect, top_left + (keys_width + self.column_gap, 0))
 
 
 class VisuLineObject(VisuObject):
@@ -821,6 +873,12 @@ class VisuManager:
         "buffer": VisuBuffer,
         "carrier": VisuCarrier,
     }
+    # The inputs `handle_event` and `handle_held_inputs` deal with themselves, for the help box
+    controls = (
+        ("wasd", "move"),
+        ("wheel, q, e", "zoom"),
+        ("shift+h", "stop the line"),
+    )
 
     def __init__(self, connection: Communication, viewport: Viewport):
         self.connection = connection
@@ -831,6 +889,8 @@ class VisuManager:
         self.tooltip = Tooltip(self.objects)
         self.wheel = InteractionWheel(self.objects)
         self.overlays: list[Overlay] = [self.crosshair, self.minimap, self.tooltip, self.wheel]
+        self.help_box = HelpBox(self.controls, self.overlays)
+        self.overlays.append(self.help_box)
         self.is_initialized = False
 
     def sync(self, payload) -> None:

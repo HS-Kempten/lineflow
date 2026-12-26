@@ -388,6 +388,26 @@ class TestHeadlessRendering(unittest.TestCase):
         screen = self.scene.render()
         self.assertEqual(screen.get_at(corner), WHITE)
 
+    def test_help_box_is_shown_in_the_top_left_corner_until_hidden_with_f1(self):
+        self.scene.advance(5)
+        corner = pygame.Rect(0, 0, 320, 180)  # the line is drawn below
+        press_f1 = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F1)
+        self.assertGreater(count_non_white(self.scene.render().subsurface(corner)), 0)
+
+        self.scene.send_input(press_f1)
+        self.assertEqual(count_non_white(self.scene.render().subsurface(corner)), 0)
+
+        self.scene.send_input(press_f1)
+        self.assertGreater(count_non_white(self.scene.render().subsurface(corner)), 0)
+
+    def test_help_box_lists_the_key_of_every_toggle_overlay(self):
+        manager = self.scene.manager
+        listed = {keys.lower() for keys, _ in manager.help_box.listed_controls}
+        toggle_overlays = [overlay for overlay in manager.overlays if isinstance(overlay, visu.ToggleOverlay)]
+        self.assertGreaterEqual(len(toggle_overlays), 3)
+        for overlay in toggle_overlays:
+            self.assertIn(pygame.key.name(overlay.toggle_key), listed, type(overlay).__name__)
+
     def test_mouse_wheel_zooms(self):
         self.scene.advance(1)
         self.scene.render()
