@@ -75,13 +75,6 @@ Serve the docs with
 mkdocs serve
 ```
 
-The videos of the docs and the GIF above are rendered from the examples (requires `ffmpeg`) with
-
-```bash
-python scripts/render_docs_media.py
-```
-
-
 # Paper
 
 If you use our work in your research, please consider citing us with
