@@ -9,11 +9,13 @@ from lineflow.examples import (
     MultiProcess,
     WaitingTime,
     MultiSink,
+    MultiSourceMultiSink,
     ComplexLine,
     PartDependentProcessLine,
 )
 
 from lineflow.examples.complex_line import make_agent
+from lineflow.examples.multi_source_multi_sink import make_greedy_policy
 
 class TestExamples(unittest.TestCase):
 
@@ -79,6 +81,24 @@ class TestExamples(unittest.TestCase):
     def test_multi_sink(self):
         line = MultiSink()
         line.run(simulation_end=400)
+
+    def test_multi_source_multi_sink(self):
+        line = MultiSourceMultiSink()
+        line.run(simulation_end=400)
+
+    def test_multi_source_multi_sink_with_policy(self):
+        line = MultiSourceMultiSink(alternate=False, n_sources=3, n_sinks=3)
+        self.assertSetEqual(
+            {state.name for state in line.state.get_actions()['Switch']},
+            {'index_buffer_in', 'index_buffer_out'},
+        )
+        line.run(simulation_end=2000, agent=make_greedy_policy(3, 3))
+        n_parts_greedy = line.get_n_parts_produced()
+
+        # Without control, only the first source and the first sink are used
+        line = MultiSourceMultiSink(alternate=False, n_sources=3, n_sinks=3)
+        line.run(simulation_end=2000)
+        self.assertGreater(n_parts_greedy, line.get_n_parts_produced())
 
     def test_part_dependent_process_line(self):
         line = PartDependentProcessLine()

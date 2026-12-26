@@ -292,6 +292,12 @@ class Line:
 
             if agent is not None:
                 actions = agent(self.state, self.env)
+
+                if visualize:
+                    actions_visu = self.connection(self.state, self.env)
+                    for key in actions_visu.keys():
+                        actions[key].update(actions_visu[key])
+
                 self.apply(actions)
 
             if visualize:

@@ -108,6 +108,7 @@ class WorkerPool(StationaryObject):
 
 class Station(StationaryObject):
 
+    #visual info is not needed, maybe remove later
     _width = 30
     _height = 30
     _color = 'black'
@@ -178,19 +179,15 @@ class Station(StationaryObject):
             name=self.name,
             position=self.position,
         )
-        self._add_visualization_states(data)
+        data.state = self.state
         self._add_visualization_info(data)
-        if not hasattr(data, 'processing_time'):
-            data.processing_time = self.processing_time
         return data
-
-    def _add_visualization_states(self, data:ConnectionData) -> None:
-        for k in self.state.states:
-            data.__setattr__(k, self.state[k].to_str())
 
     def _add_visualization_info(self, data:ConnectionData) -> None:
         if not self.is_automatic:
-            data.worker_skill = str(self.worker_skill)
+            # Summed skill of the workers the pool currently assigns to this station
+            workers = self.worker_pool.get_worker(self.name).values()
+            data.worker_skill = float(sum(worker.get_skill_level(self.name) for worker in workers))
 
     def _is_nok_part(self, component):
         return self.random.choice(
