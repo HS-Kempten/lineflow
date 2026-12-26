@@ -49,6 +49,22 @@ class TestParts(unittest.TestCase):
 
         self.assertTrue(part.is_valid_for_assembly("A1"))
 
+    def test_get_remaining_time_for_assembly(self):
+        part = Part(env=self.env, name="env", specs=self.specs)
+        self.assertEqual(part.get_remaining_time_for_assembly("A1"), 5)
+
+        # No assembly condition given for these stations
+        self.assertEqual(part.get_remaining_time_for_assembly("P1"), float('inf'))
+        self.assertEqual(part.get_remaining_time_for_assembly("A2"), float('inf'))
+
+        self.env.run(until=3)
+        self.assertEqual(part.get_remaining_time_for_assembly("A1"), 2)
+        self.assertTrue(part.is_valid_for_assembly("A1"))
+
+        self.env.run(until=5)
+        self.assertEqual(part.get_remaining_time_for_assembly("A1"), 0)
+        self.assertFalse(part.is_valid_for_assembly("A1"))
+
     def test_is_nok(self):
         part = Part(env=self.env, name="env", specs=self.specs)
         self.assertEqual(part.nok_probability, 0.0)
