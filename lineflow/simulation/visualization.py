@@ -418,10 +418,14 @@ class InteractionWheel(Overlay):
 
 
 class MiniMap(ToggleOverlay):
-    """Scaled-down drawing of the line objects in the top right corner, with the current view outlined."""
+    """
+    Scaled-down drawing of the line objects in the top right corner, with the
+    current view outlined. It is hidden until it is toggled on.
+    """
 
     layer = 4
     toggle_key = pygame.K_m
+    states = ("off", "on")
     color = "red"
     border = pygame.Vector2(2, 2)
     margin = pygame.Vector2(10, 10)

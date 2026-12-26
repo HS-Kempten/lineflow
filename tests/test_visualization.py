@@ -374,19 +374,19 @@ class TestHeadlessRendering(unittest.TestCase):
         for dx, dy in ((5, 0), (-5, 0), (0, 5), (0, -5)):
             self.assertEqual(screen.get_at((int(center.x + dx), int(center.y + dy))), pygame.Color("red"))
 
-    def test_minimap_is_toggled_with_m(self):
+    def test_minimap_is_hidden_until_toggled_with_m(self):
         self.scene.advance(5)
         screen = self.scene.render()
         corner = (int(visu.Window.size.x) - 1, 0)  # inside the minimap frame
-        self.assertEqual(screen.get_at(corner), pygame.Color("red"))
-
-        self.scene.send_input(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m))
-        screen = self.scene.render()
         self.assertEqual(screen.get_at(corner), WHITE)
 
         self.scene.send_input(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m))
         screen = self.scene.render()
         self.assertEqual(screen.get_at(corner), pygame.Color("red"))
+
+        self.scene.send_input(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m))
+        screen = self.scene.render()
+        self.assertEqual(screen.get_at(corner), WHITE)
 
     def test_mouse_wheel_zooms(self):
         self.scene.advance(1)
@@ -592,14 +592,14 @@ class TestInteractionWheel(unittest.TestCase):
 class TestOverlays(unittest.TestCase):
     """The minimap and the tooltip layer share the state cycling of `ToggleOverlay`."""
 
-    def test_minimap_cycles_between_on_and_off(self):
+    def test_minimap_starts_off_and_cycles_between_off_and_on(self):
         minimap = visu.MiniMap({})
-        self.assertEqual(minimap.states, ("on", "off"))
-        self.assertEqual(minimap.state, "on")
-        minimap.cycle_state()
+        self.assertEqual(minimap.states, ("off", "on"))
         self.assertEqual(minimap.state, "off")
         minimap.cycle_state()
         self.assertEqual(minimap.state, "on")
+        minimap.cycle_state()
+        self.assertEqual(minimap.state, "off")
 
     def test_tooltip_cycles_and_wraps_around(self):
         tooltip = visu.Tooltip({})
