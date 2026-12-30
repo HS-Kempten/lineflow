@@ -72,7 +72,9 @@ class MultiSourceMultiSink(Line):
 
 
 if __name__ == '__main__':
-    line = MultiSourceMultiSink(realtime=True, n_sources=10, n_sinks=10, alternate=False)
-    agent = make_greedy_policy(30, 30)
+    n_sources = 10
+    n_sinks = 10
+    line = MultiSourceMultiSink(realtime=True, n_sources=n_sources, n_sinks=n_sinks, alternate=False)
+    agent = make_greedy_policy(n_sources, n_sinks)
     line.run(simulation_end=20_00, agent=agent, visualize=True)
     print('Produced parts: ', line.get_n_parts_produced())
